@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Harborlight — Lighthouse Beam-Routing Puzzle</title>
+<meta name="description" content="Harborlight: a 3D lighthouse beam-routing puzzle. Aim the lamp through brass mirrors and lenses, open the shutters, and guide every ship home to her berth before her deadline — without running the lamp dry.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+<div id="vignette" class="vignette" aria-hidden="true"></div>
+<div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+
+<!-- HUD: the turns gauge is the biggest number on screen -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <span id="hud-level">Level 1 — First Light</span>
+    <span id="hud-time">Time 0:00</span>
+    <span id="hud-score">Score 0</span>
+    <span id="hud-actions" class="hud-actions">Turns 0 · par 6</span>
+  </div>
+  <div class="hud-mid">
+    <span id="hud-turns" class="hud-turns" title="Turns remaining">TURNS 11</span>
+    <span id="hud-turns-bar" class="hud-turns-bar" aria-hidden="true"><span id="hud-turns-fill"></span></span>
+    <span id="hud-oil" class="hud-oil" title="Lamp oil — one per lit tick"><span class="hud-oil-label">OIL</span><span class="hud-oil-bar" aria-hidden="true"><span id="hud-oil-fill"></span></span><span id="hud-oil-count">12/12</span><span id="hud-lamp-state" class="hud-lamp-state">DIM</span></span>
+    <span id="hud-ships" class="hud-ships" title="Ships — guidance pips and deadlines"><span class="hud-ships-label">SHIPS</span><span id="hud-ships-pips"></span></span>
+  </div>
+  <div class="hud-right">
+    <span class="tool-group" role="group" aria-label="Harborlight tool">
+      <button id="tool-lens" class="tool-btn selected" type="button" aria-pressed="true">◐ LENS (1)</button>
+      <button id="tool-rotate" class="tool-btn" type="button" aria-pressed="false">⟳ TURN</button>
+      <button id="tool-shutter" class="tool-btn" type="button" aria-pressed="false">▤ SHUTTER</button>
+      <button id="tool-lamp" class="tool-btn" type="button" aria-pressed="false">◉ LAMP</button>
+      <button id="tool-wait" class="tool-btn wait" type="button" aria-pressed="false">… WAIT</button>
+    </span>
+    <button id="chip-oil" class="chip locked" type="button" aria-label="Oil economy (locked)">? OIL</button>
+    <button id="chip-schedule" class="chip locked" type="button" aria-label="Ship schedule (locked)">? SCHEDULE</button>
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">Sound: On</button>
+    <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">Pause</button>
+  </div>
+  <p id="hud-hint" class="hud-hint"></p>
+  <p id="hud-cursor" class="hud-cursor" aria-hidden="true"></p>
+</div>
+<div id="hud-toast" class="hud-toast hidden" aria-hidden="true"></div>
+<div id="pops" class="pops" aria-hidden="true"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- Main menu over the live animated harbor -->
+<div id="menu" class="overlay">
+  <div class="panel panel-menu">
+    <p class="title-rule" aria-hidden="true"><span></span>✦<span></span></p>
+    <h1>HARBORLIGHT</h1>
+    <p class="title-sub" aria-hidden="true">— aim · guide · berth —</p>
+    <p class="tagline">A dusk harbor, a lighthouse, and ships coming home through the dark. Turn the brass mirrors, place the lenses, open the shutters, and aim the light so every ship finds her berth before her deadline — without running the lamp dry.</p>
+    <p id="webgl-error" class="webgl-error hidden">3D graphics couldn't start in this browser — Harborlight needs WebGL. Try a recent Chrome, Edge or Firefox on a device with graphics support.</p>
+    <div class="menu-actions">
+      <button id="btn-play" class="btn primary" type="button">Play</button>
+      <button id="btn-levels" class="btn" type="button">Levels</button>
+      <button id="btn-howto" class="btn" type="button">How to Play</button>
+      <button id="btn-settings" class="btn" type="button">Settings</button>
+      <button id="btn-mute-menu" class="btn small" type="button">Sound: On</button>
+      <p id="menu-best" class="menu-best"></p>
+      <p id="menu-version" class="menu-version">Harborlight v0.1.0</p>
+    </div>
+  </div>
+</div>
+
+<!-- Level select -->
+<div id="levels" class="overlay hidden">
+  <div class="panel">
+    <h2>Levels</h2>
+    <div id="level-grid" class="track-select" aria-label="All levels"></div>
+    <p id="levels-hint" class="set-hint"></p>
+    <button id="btn-levels-back" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- How to play -->
+<div id="howto" class="overlay hidden">
+  <div class="panel">
+    <h2>How to Play</h2>
+    <ul class="howto-list">
+      <li><strong>One action per turn.</strong> Pick a tool — <strong>LENS</strong> places a spare lens on a mount or takes one back, <strong>TURN</strong> rotates a mirror or lens 90°, <strong>SHUTTER</strong> opens or closes a shutter gate, <strong>LAMP</strong> lights or dims the lighthouse — then click a cell, or move the cursor with arrow keys / WASD and press Enter. <strong>WAIT</strong> spends the turn. After your action, the harbor advances one tick: the beam travels from the lamp, every ship sails one cell, and the lamp drinks oil while lit.</li>
+      <li><strong>Berth every ship</strong> — each ship needs the beam on her for a guidance quota of ticks — inside the turn budget. A ship that reaches her berth unguided is wrecked. The lamp burns one oil per lit tick: dim her while no ship stands in the beam, or she runs dry. Shutters pass or block the beam — route the light between two channels.</li>
+      <li>The beam runs from the lamp through mirrors — <strong>/</strong> and <strong>\</strong> bend it — and a lens splits it: straight on and a branch at a right angle. Denied actions cost nothing and always name the reason. There is <strong>no suggested mirror</strong>: reading the harbor is the skill.</li>
+      <li>Score: 1000 for clearing, 300 per ship berthed, 25 per guidance tick, 50 per turn spare. Best score and rank (S within 1 turn of par · A within 4 · B any other clear) are saved per level; clearing unlocks the next. Restart is instant with a fresh harbor — failure is cheap.</li>
+      <li><strong>Oil:</strong> the lamp drinks one oil on every lit tick — light only while a ship stands in the beam. <strong>Schedule:</strong> each ship carries a deadline in turns — her guidance quota must be met by then. The oil gauge and the ship board are the clock.</li>
+    </ul>
+    <h3>Controls</h3>
+    <ul class="howto-list">
+      <li>Click a cell: act with the selected tool &middot; Arrows / WASD: move cursor, Enter: act</li>
+      <li>1: lens &middot; 2: turn &middot; 3: shutter &middot; 4: lamp &middot; Space: wait &middot; Tab: next tool &middot; R: restart level &middot; P: pause &middot; M: mute &middot; Esc closes a panel</li>
+    </ul>
+    <button id="btn-howto-close" class="btn primary" type="button">Got it</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="overlay hidden">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="slider-row">Volume
+      <input id="volume-range" type="range" min="0" max="100" value="80" aria-label="Volume">
+      <span id="volume-value">80%</span>
+    </label>
+    <label class="slider-row">Screen shake
+      <input id="shake-range" type="range" min="0" max="100" value="100" aria-label="Screen shake strength">
+      <span id="shake-value">100%</span>
+    </label>
+    <label class="toggle-row">Music
+      <input id="music-toggle" type="checkbox" checked aria-label="Music on or off">
+    </label>
+    <label class="toggle-row">Sound effects
+      <input id="sfx-toggle" type="checkbox" checked aria-label="Sound effects on or off">
+    </label>
+    <label class="toggle-row">Reduce flashing
+      <input id="reduce-flashing" type="checkbox" aria-label="Reduce flashing — no bright flashes">
+    </label>
+    <label class="slider-row">Text size
+      <select id="text-size-select" aria-label="Text size">
+        <option value="normal">Normal</option>
+        <option value="large">Large</option>
+        <option value="xlarge">Extra large</option>
+      </select>
+    </label>
+    <label class="toggle-row">High contrast
+      <input id="high-contrast-toggle" type="checkbox" aria-label="High contrast — brighter text and panels">
+    </label>
+    <p id="perf-readout" class="perf-line">Performance: — fps</p>
+    <button id="btn-settings-close" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- Level complete -->
+<div id="complete" class="overlay hidden">
+  <div class="panel">
+    <h2 id="complete-title">Ships Berthed</h2>
+    <p id="complete-score" class="big-score">Score 0</p>
+    <p id="complete-parts"></p>
+    <p id="complete-detail"></p>
+    <p id="complete-rank" class="complete-best"></p>
+    <button id="btn-next" class="btn primary" type="button">Next Level</button>
+    <button id="btn-replay" class="btn" type="button">Run It Again</button>
+    <button id="btn-menu-complete" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Level failed -->
+<div id="gameover" class="overlay hidden">
+  <div class="panel">
+    <h2 id="gameover-title">A Ship Was Wrecked</h2>
+    <p id="gameover-detail"></p>
+    <button id="btn-retry" class="btn primary" type="button">Try Again</button>
+    <button id="btn-menu-gameover" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="btn primary" type="button">Resume</button>
+    <button id="btn-restart" class="btn" type="button">Restart Level</button>
+    <button id="btn-quit" class="btn" type="button">Quit to Menu</button>
+    <button id="btn-mute-pause" class="btn small" type="button">Sound: On</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
