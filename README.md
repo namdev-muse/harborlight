@@ -58,3 +58,4 @@ npm run screenshots   # size sweep 1280x720 / 2560x1080 / 1080x2340 + levels 2/3
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
