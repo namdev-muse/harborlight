@@ -114,6 +114,9 @@ body.reduce-flashing.low-turns .vignette { animation: none; }
 .panel h3 { font-family: var(--display); color: var(--brass-bright); letter-spacing: 0.14em; text-transform: uppercase; }
 .title-rule { display: flex; align-items: center; gap: 10px; color: var(--amber); margin: 0 0 2px; font-size: 1.1em; }
 .title-rule span { flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--amber), transparent); }
+/* M2 fix: the ✦ glyph rendered as a hollow ▯ box in the menu font.
+   The rule's gem is a CSS diamond now — no font glyph involved. */
+.title-rule .title-gem { flex: 0 0 auto; width: 10px; height: 10px; background: var(--amber); transform: rotate(45deg); box-shadow: 0 0 8px rgba(245, 200, 120, 0.65); }
 h1 {
   font-family: var(--display); font-size: 2.6em; letter-spacing: 0.2em; font-weight: 900;
   margin: 2px 0 0; color: var(--cream-bright);

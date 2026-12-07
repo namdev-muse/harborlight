@@ -1,4 +1,4 @@
-// Harborlight v0.1.0 — Three.js presentation layer.
+// Harborlight v0.2.0 — Three.js presentation layer.
 // Pure sim lives in physics.js (no DOM, no Three.js). This file owns
 // rendering, input, audio, game feel and the screen stack.
 //
@@ -19,7 +19,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, SAVE_KEY, LEVELS, levelById,
   createRun, startRun, act as simAct, solve, rankFor, legalActions,
-  computeBeam, idx,
+  computeBeam, computeBeamPaths, idx,
   defaultSave, parseSave, serializeSave, recordBest, isLevelUnlocked,
   FEEDBACK, clamp, mulberry32,
 } from './physics.js';
@@ -243,6 +243,10 @@ let scene = null;
 let camera = null;
 let boardGroup = null;
 let cellViews = []; // per-cell { group, kind, water, optic, plate, gate, berthLamp, beamQuad }
+let beamBars = []; // pooled amber ray bars, one per beam step (M2 beam-ray fix)
+let beamBarGeo = null;
+let beamBarMat = null;
+let currentBoard = null; // board the camera is framed on (resize re-frames it)
 let shipViews = []; // per-ship { group, hull, lantern, sail }
 let cursorRing = null;
 let hoverRing = null;
@@ -555,11 +559,19 @@ function initThree() {
   boardGroup = new THREE.Group();
   scene.add(boardGroup);
 
+  // M2 camera fix: a resize after level load used to update the
+  // aspect but never re-frame the board, so a resized window could
+  // crop the bottom rows off-screen. Re-frame on every resize.
+  let resizeTimer = null;
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
+    if (currentBoard) {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => frameCamera(currentBoard), 120);
+    }
   });
   webglOk = true;
 }
@@ -684,7 +696,23 @@ function buildLevelView(board) {
         tower.add(head);
         view.group.add(tower);
         view.lamp = glass;
-        lampView = { group: tower, lens: glass, lampLight, head };
+        // A short amber cone from the lamp room in the facing
+        // direction, so the beam's origin reads even before the
+        // first bar (M2 beam-ray fix).
+        const coneDir = { N: [0, 0, -1], E: [1, 0, 0], S: [0, 0, 1], W: [-1, 0, 0] }[board.lamp.facing] || [1, 0, 0];
+        const coneRot = { N: [ -Math.PI / 2, 0, 0 ], E: [0, 0, -Math.PI / 2], S: [Math.PI / 2, 0, 0], W: [0, 0, Math.PI / 2] }[board.lamp.facing] || [0, 0, -Math.PI / 2];
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.3, CELL * 1.4, 12),
+          new THREE.MeshBasicMaterial({
+            color: 0xffc46b, transparent: true, opacity: 0.55,
+            blending: THREE.AdditiveBlending, depthWrite: false,
+          }),
+        );
+        cone.rotation.set(coneRot[0], coneRot[1], coneRot[2]);
+        cone.position.set(coneDir[0] * CELL * 0.9, 0.5, coneDir[2] * CELL * 0.9);
+        cone.visible = false;
+        tower.add(cone);
+        lampView = { group: tower, lens: glass, lampLight, head, cone };
       }
       if (t === 'mirror' || t === 'lens' || t === 'mount') {
         const o = board.optics.find((oo) => oo.x === x && oo.y === y);
@@ -846,18 +874,45 @@ function buildLevelView(board) {
     boardGroup.add(ship);
     shipViews[i] = { group: ship, hull, lantern, sail, def: s };
   }
-  // Frame the board: fit its width to ~85% and its projected
-  // height to ~78% of the viewport, whichever needs the camera
-  // farther away. Portrait's narrow horizontal FOV is what makes
-  // the fit — without it the board crops at the sides.
+  // Beam-ray pool (M2): raised amber bars, one per beam step, so
+  // the ray is a visible thing in the world, not an inference from
+  // pips. Shared geometry/material; bars are pooled per level and
+  // hidden when their step is not lit.
+  for (const b of beamBars) scene.remove(b);
+  beamBars = [];
+  if (!beamBarGeo) {
+    beamBarGeo = new THREE.BoxGeometry(CELL * 0.92, 0.09, 0.26);
+    beamBarMat = new THREE.MeshBasicMaterial({
+      color: 0xffc46b, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+  }
+  for (let i = 0; i < board.cols * board.rows; i++) {
+    const bar = new THREE.Mesh(beamBarGeo, beamBarMat);
+    bar.visible = false;
+    scene.add(bar);
+    beamBars.push(bar);
+  }
+  currentBoard = board;
+  frameCamera(board);
+}
+
+// Frame the board in the live viewport (M2 camera fix): the fit
+// uses the CURRENT window size, so a resize re-frames instead of
+// cropping. Elevation 48° keeps the rows readable (40° foreshortened
+// the far rows), and the board fits to ~80% of the width / ~70% of
+// the projected height so the HUD (top) and toolbar (bottom) overlays
+// never cover a row — the M1 playtest lost the bottom rows to them.
+function frameCamera(board) {
+  if (!camera) return;
   const boardW = board.cols * CELL;
   const projH = board.rows * CELL * 0.75 + 1.5; // foreshortened depth + walls
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(25)); // 50° vertical FOV
   const aspect = window.innerWidth / window.innerHeight;
-  const dW = (boardW / 0.85) / (2 * tanHalf * aspect);
-  const dH = (projH / 0.78) / (2 * tanHalf);
+  const dW = (boardW / 0.80) / (2 * tanHalf * aspect);
+  const dH = (projH / 0.70) / (2 * tanHalf);
   const dist = Math.max(dW, dH);
-  const elev = THREE.MathUtils.degToRad(40);
+  const elev = THREE.MathUtils.degToRad(48);
   camBase.set(0, dist * Math.sin(elev), dist * Math.cos(elev));
   camTarget.set(0, 0, 0);
   camera.position.copy(camBase);
@@ -870,8 +925,21 @@ function syncLevelView(run, dt) {
   if (!run || !boardGroup) return;
   const board = run.board;
   const beam = computeBeam(board, run.optics, run.shutterOpen, run.lampLit);
+  // M2 beam ray: one raised amber bar per beam step, oriented along
+  // the step's travel direction, plus the water glow underneath.
+  const beamPaths = computeBeamPaths(board, run.optics, run.shutterOpen, run.lampLit);
   state.beamPulse += (dt || 0.016) * 2.2;
-  const pulse = 0.55 + Math.sin(state.beamPulse) * 0.18;
+  const pulse = 0.68 + Math.sin(state.beamPulse) * 0.18;
+  for (let i = 0; i < beamBars.length; i++) {
+    const bar = beamBars[i];
+    const step = beamPaths[i];
+    if (!step) { bar.visible = false; continue; }
+    const w = cellToWorld(board, step.x, step.y);
+    bar.position.set(w.x, 0.45, w.z);
+    bar.rotation.y = (step.dir === 'N' || step.dir === 'S') ? Math.PI / 2 : 0;
+    bar.material.opacity = 0.55 + Math.sin(state.beamPulse) * 0.15;
+    bar.visible = true;
+  }
   for (let i = 0; i < cellViews.length; i++) {
     const v = cellViews[i];
     if (!v) continue;
@@ -925,6 +993,7 @@ function syncLevelView(run, dt) {
     const flicker = lit ? 2.6 + Math.sin(state.beamPulse * 1.7) * 0.35 : 0.25;
     lampView.lens.material.emissiveIntensity = flicker;
     lampView.lampLight.intensity = lit ? 26 : 0;
+    if (lampView.cone) lampView.cone.visible = lit;
   }
   // Ships glide to their cells (they advance one cell per tick).
   for (let i = 0; i < shipViews.length; i++) {
@@ -1159,7 +1228,12 @@ function cellStateText(run, x, y) {
 function cursorReadoutText() {
   const run = state.run;
   if (!run || state.demo) return '';
-  const cell = hoverCell || state.cursor;
+  // M2 fix: the readout names state.cursor — the same cell the ring
+  // and the vertical beam sit on. It used to name hoverCell, which
+  // goes stale the moment the keyboard moves the cursor (or the
+  // pointer leaves the board), so the readout and the graphic
+  // disagreed.
+  const cell = state.cursor;
   const col = String.fromCharCode(65 + cell.x);
   const toolName = { lens: 'LENS', rotate: 'TURN', shutter: 'SHUTTER', lamp: 'LAMP', wait: 'WAIT' }[state.tool];
   return `Cursor ${col}${cell.y + 1} · ${cellStateText(run, cell.x, cell.y)} · ${toolName} ready`;
@@ -1181,6 +1255,8 @@ function feelInfo() {
     tool: state.tool,
     lastDenied: state.lastDenied,
     denialMarkerVisible: !!(denialMarker && denialMarker.visible),
+    beamBarsVisible: beamBars.filter((b) => b.visible).length,
+    beamCellsLit: state.run ? computeBeam(state.run.board, state.run.optics, state.run.shutterOpen, state.run.lampLit).size : 0,
     shipsBerthed: state.shipsBerthed,
     toastVisible: !$('hud-toast').classList.contains('hidden'),
     lowTurns: !!(state.run && !state.demo && (state.run.board.budget - state.run.turn) <= 3 && state.run.phase === 'playing'),
@@ -1394,6 +1470,9 @@ function doAct(tool, x, y) {
     return false;
   }
   state.lastDenied = null;
+  // A successful act clears the denial toast at once (M2 fix: the
+  // old toast used to sit for its full 2.2s after later good acts).
+  hideToast();
   const ev = run.lastEvent || {};
   // Ships berthed count (music lifts with it).
   state.shipsBerthed = run.ships.filter((s) => s.berthed).length;

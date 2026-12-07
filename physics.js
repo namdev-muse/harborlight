@@ -1,4 +1,4 @@
-// Harborlight v0.1.0 — pure simulation core (no DOM, no Three.js).
+// Harborlight v0.2.0 — pure simulation core (no DOM, no Three.js).
 //
 // A 3D lighthouse beam-routing puzzle. The ONE verb: AIM THE LIGHT.
 // Each turn the player performs ONE action — ROTATE a mirror or lens
@@ -56,7 +56,7 @@
 // one-strategy bot (mirror-only / lamp-only / greedy / oil-blind)
 // must fail late levels — proven on synthetic boards in the tests.
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const SAVE_KEY = 'harborlight-save-v1';
 
 export const TOOLS = ['rotate', 'place', 'take', 'shutter', 'lamp', 'wait'];
@@ -246,6 +246,268 @@ export const LEVELS = [
       { tool: 'wait' }, { tool: 'wait' },
     ],
   }),
+  // H4–H12 (M2 harbor craft): parPath is the IDA* solver's own path,
+  // replayed to a win at exactly par. Par is pinned to the longest
+  // lane (a ship berths the moment it arrives guided), so the curve
+  // is in systems, not par — see milestones.md.
+  parseLevel({
+    id: 4,
+    name: 'Borrowed Light',
+    hint: 'One lens stands on the wrong pier — borrow it. Take the lens from its rack, set it on the empty mount in the lamp column, and light the lamp only when the Dory is in the beam: the oil will last a single lit tick.',
+    map: [
+      '##########',
+      '#.b..../.#',
+      '#\\..../o.#',
+      '#...o....#',
+      '#L../.c.c#',
+      '##########',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 5, y: 3, dx: 1, dy: 0, quota: 1, deadline: 3, name: 'Dory', berth: { x: 8, y: 3 } },
+    ],
+    inventory: 0,
+    oilStart: 1,
+    budget: 8, parActions: 3,
+    parPath: [
+      { tool: 'take', x: 2, y: 1 }, { tool: 'place', x: 4, y: 3 },
+      { tool: 'lamp', x: 1, y: 4 },
+    ],
+  }),
+  parseLevel({
+    id: 5,
+    name: 'Shutter Maze',
+    hint: 'The beam must pass two shutters to reach the lower pier, and the upper mirror stands wrong. Open the shutters on the lamp row and the pier column, turn the mirror, and light the lamp only on the last tick — the oil is a single draught.',
+    map: [
+      '############',
+      '#....../...#',
+      '#L.c./../c.#',
+      '#..........#',
+      '#.\\..c.o.\\.#',
+      '#.c..\\.....#',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 6, y: 5, dx: 1, dy: 0, quota: 1, deadline: 4, name: 'Cormorant', berth: { x: 10, y: 5 } },
+    ],
+    inventory: 0,
+    oilStart: 1,
+    budget: 9, parActions: 4,
+    parPath: [
+      { tool: 'shutter', x: 3, y: 2 }, { tool: 'shutter', x: 5, y: 4 },
+      { tool: 'rotate', x: 5, y: 2 }, { tool: 'lamp', x: 1, y: 2 },
+    ],
+  }),
+  parseLevel({
+    id: 6,
+    name: 'Two Lanes, One Lens',
+    hint: 'One lens splits the beam: straight down the Kestrel lane, and a branch up the Heron column. Set the lens on the mount where the lamp row meets the pier column, turn the upper mirror, and light the lamp on the third tick — the oil lasts three lit ticks, no more.',
+    map: [
+      '############',
+      '#L./..../..#',
+      '#.c........#',
+      '#..........#',
+      '#..\\.o..c..#',
+      '#..........#',
+      '#.\\.....o/.#',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 6, y: 4, dx: 1, dy: 0, quota: 2, deadline: 4, name: 'Kestrel', berth: { x: 10, y: 4 } },
+      { x: 5, y: 6, dx: 0, dy: -1, quota: 2, deadline: 4, name: 'Heron', berth: { x: 5, y: 1 } },
+    ],
+    inventory: 1,
+    oilStart: 3,
+    budget: 10, parActions: 5,
+    parPath: [
+      { tool: 'place', x: 5, y: 4 }, { tool: 'rotate', x: 3, y: 1 },
+      { tool: 'lamp', x: 1, y: 1 }, { tool: 'shutter', x: 8, y: 4 },
+      { tool: 'shutter', x: 2, y: 2 },
+    ],
+  }),
+  parseLevel({
+    id: 7,
+    name: 'Oil and Order',
+    hint: 'One mirror throws the beam north to the Albatross lane or south to the Petrel lane — never both. Guide the Albatross first, throw the mirror south, and mind the oil: four lit ticks is all the lamp holds, so the lamp must go dark for exactly one tick between the two ships.',
+    map: [
+      '############',
+      '#..../.....#',
+      '#.\\.....oc.#',
+      '#L...\\../..#',
+      '#..c.......#',
+      '#....\\.....#',
+      '#..........#',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 7, y: 1, dx: 1, dy: 0, quota: 2, deadline: 3, name: 'Albatross', berth: { x: 10, y: 1 } },
+      { x: 4, y: 5, dx: 1, dy: 0, quota: 2, deadline: 6, name: 'Petrel', berth: { x: 10, y: 5 } },
+    ],
+    inventory: 0,
+    oilStart: 4,
+    budget: 11, parActions: 6,
+    parPath: [
+      { tool: 'rotate', x: 5, y: 3 }, { tool: 'lamp', x: 1, y: 3 },
+      { tool: 'shutter', x: 9, y: 2 }, { tool: 'rotate', x: 5, y: 3 },
+      { tool: 'lamp', x: 1, y: 3 }, { tool: 'lamp', x: 1, y: 3 },
+    ],
+  }),
+  parseLevel({
+    id: 8,
+    name: 'Three Bells',
+    hint: 'Three ships, three deadlines — the Albatross must be fully guided by turn 3, the Kestrel by turn 4, the Heron by turn 5. One mirror throws the beam north or south; guide the north ship first, then throw the mirror south and let the split lens carry the other two home. The oil lasts four lit ticks.',
+    map: [
+      '############',
+      '#./........#',
+      '#...\\...o..#',
+      '#L\\...../c.#',
+      '#..........#',
+      '#.\\..a.....#',
+      '#........./#',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 3, y: 1, dx: 1, dy: 0, quota: 2, deadline: 3, name: 'Albatross', berth: { x: 10, y: 1 } },
+      { x: 6, y: 5, dx: 1, dy: 0, quota: 1, deadline: 4, name: 'Kestrel', berth: { x: 10, y: 5 } },
+      { x: 5, y: 6, dx: 0, dy: -1, quota: 2, deadline: 5, name: 'Heron', berth: { x: 5, y: 1 } },
+    ],
+    inventory: 0,
+    oilStart: 4,
+    budget: 12, parActions: 7,
+    parPath: [
+      { tool: 'rotate', x: 2, y: 3 }, { tool: 'lamp', x: 1, y: 3 },
+      { tool: 'rotate', x: 2, y: 3 }, { tool: 'rotate', x: 4, y: 2 },
+      { tool: 'lamp', x: 1, y: 3 }, { tool: 'rotate', x: 8, y: 3 },
+      { tool: 'shutter', x: 9, y: 3 },
+    ],
+  }),
+  parseLevel({
+    id: 9,
+    name: 'The Long Carry',
+    hint: 'The north light needs a lens it does not have — borrow the lens from the east rack, set it on the mount above the lamp, and open the shutter on the lamp row first. The Albatross must be fully guided by turn 5, the Meridian by turn 8, and the oil lasts four lit ticks: the lamp must go dark for one tick while the mirror is thrown south.',
+    map: [
+      '############',
+      '..o...../...',
+      '...../...b..',
+      'Lc/.........',
+      '........o...',
+      '..\\......c..',
+      '............',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 3, y: 1, dx: 1, dy: 0, quota: 2, deadline: 5, name: 'Albatross', berth: { x: 11, y: 1 } },
+      { x: 3, y: 5, dx: 1, dy: 0, quota: 2, deadline: 8, name: 'Meridian', berth: { x: 11, y: 5 } },
+    ],
+    inventory: 0,
+    oilStart: 4,
+    budget: 13, parActions: 8,
+    parPath: [
+      { tool: 'shutter', x: 1, y: 3 }, { tool: 'take', x: 9, y: 2 },
+      { tool: 'place', x: 2, y: 1 }, { tool: 'lamp', x: 0, y: 3 },
+      { tool: 'shutter', x: 9, y: 5 }, { tool: 'rotate', x: 2, y: 3 },
+      { tool: 'lamp', x: 0, y: 3 }, { tool: 'lamp', x: 0, y: 3 },
+    ],
+  }),
+  parseLevel({
+    id: 10,
+    name: 'The Second Gate',
+    hint: 'Two shutters guard two channels: the lamp-row shutter and the mid-row shutter on the south channel. The Albatross must be fully guided by turn 5 and the Meridian by turn 9; the oil lasts five lit ticks, so the lamp must go dark for one tick while the south gate is opened and the mirror is thrown.',
+    map: [
+      '############',
+      '..o...../...',
+      '...../...b..',
+      'Lc/.........',
+      '........o...',
+      '..\\..c...c..',
+      '............',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 1, y: 1, dx: 1, dy: 0, quota: 2, deadline: 5, name: 'Albatross', berth: { x: 10, y: 1 } },
+      { x: 3, y: 5, dx: 1, dy: 0, quota: 2, deadline: 9, name: 'Meridian', berth: { x: 11, y: 5 } },
+    ],
+    inventory: 0,
+    oilStart: 5,
+    budget: 14, parActions: 9,
+    parPath: [
+      { tool: 'shutter', x: 1, y: 3 }, { tool: 'take', x: 9, y: 2 },
+      { tool: 'place', x: 2, y: 1 }, { tool: 'lamp', x: 0, y: 3 },
+      { tool: 'shutter', x: 5, y: 5 }, { tool: 'rotate', x: 8, y: 1 },
+      { tool: 'rotate', x: 2, y: 3 }, { tool: 'lamp', x: 0, y: 3 },
+      { tool: 'rotate', x: 8, y: 1 },
+    ],
+  }),
+  parseLevel({
+    id: 11,
+    name: 'The Split Lantern',
+    hint: 'The east lantern on the north row splits the beam south to the third ship — the Albatross must be fully guided by turn 5, the Petrel needs only one lit tick before it reaches its berth on turn 4, the Meridian by turn 10, and the oil lasts five lit ticks, so the lamp must go dark while the south gate is opened and the mirror is thrown.',
+    map: [
+      '############',
+      '..o...b.....',
+      '...../...b..',
+      'Lc/.........',
+      '........o...',
+      '..\\..c...c..',
+      '......../...',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 1, y: 1, dx: 1, dy: 0, quota: 2, deadline: 5, name: 'Albatross', berth: { x: 11, y: 1 } },
+      { x: 1, y: 5, dx: 1, dy: 0, quota: 2, deadline: 10, name: 'Meridian', berth: { x: 11, y: 5 } },
+      { x: 6, y: 2, dx: 0, dy: 1, quota: 1, deadline: 4, name: 'Petrel', berth: { x: 6, y: 6 } },
+    ],
+    inventory: 0,
+    oilStart: 5,
+    budget: 15, parActions: 10,
+    parPath: [
+      { tool: 'shutter', x: 1, y: 3 }, { tool: 'lamp', x: 0, y: 3 },
+      { tool: 'take', x: 9, y: 2 }, { tool: 'place', x: 2, y: 1 },
+      { tool: 'rotate', x: 2, y: 3 }, { tool: 'lamp', x: 0, y: 3 },
+      { tool: 'rotate', x: 6, y: 1 }, { tool: 'shutter', x: 5, y: 5 },
+      { tool: 'shutter', x: 9, y: 5 }, { tool: 'lamp', x: 0, y: 3 },
+    ],
+  }),
+  parseLevel({
+    id: 12,
+    name: 'The Longest Night',
+    hint: 'Every lesson at once: borrow the lens, open both gates, split the beam south, and mind the oil. The Albatross sails the whole north row and must be fully guided by turn 5, the Petrel needs one lit tick before its berth on turn 4, the Meridian by turn 11 — and the oil lasts five lit ticks, so the lamp must go dark while the south gate is opened and the mirror is thrown.',
+    map: [
+      '############',
+      '..o...b.....',
+      '...../...b..',
+      'Lc/.........',
+      '........o...',
+      '..\\..c...c..',
+      '......../...',
+      '############',
+    ],
+    lamp: { facing: 'E' },
+    ships: [
+      { x: 0, y: 1, dx: 1, dy: 0, quota: 2, deadline: 5, name: 'Albatross', berth: { x: 11, y: 1 } },
+      { x: 1, y: 5, dx: 1, dy: 0, quota: 2, deadline: 11, name: 'Meridian', berth: { x: 11, y: 5 } },
+      { x: 6, y: 2, dx: 0, dy: 1, quota: 1, deadline: 4, name: 'Petrel', berth: { x: 6, y: 6 } },
+    ],
+    inventory: 0,
+    oilStart: 5,
+    budget: 16, parActions: 11,
+    parPath: [
+      { tool: 'shutter', x: 1, y: 3 }, { tool: 'take', x: 9, y: 2 },
+      { tool: 'lamp', x: 0, y: 3 }, { tool: 'place', x: 2, y: 1 },
+      { tool: 'rotate', x: 2, y: 3 }, { tool: 'rotate', x: 2, y: 3 },
+      { tool: 'lamp', x: 0, y: 3 }, { tool: 'rotate', x: 6, y: 1 },
+      { tool: 'rotate', x: 6, y: 1 }, { tool: 'shutter', x: 1, y: 3 },
+      { tool: 'shutter', x: 1, y: 3 },
+    ],
+  }),
+
 ];
 
 export function levelById(id) {
@@ -273,9 +535,15 @@ function shutterAt(board, shutterOpen, x, y) {
 // the ray, lenses fork it (straight + turned branch), shut shutters
 // and rock absorb it. A (cell, direction) visited set keeps mirror
 // loops finite. The lamp cell itself is the source, not a lit cell.
-export function computeBeam(board, optics, shutterOpen, lampLit) {
-  const cells = new Set();
-  if (!lampLit) return cells;
+//
+// computeBeamPaths returns the same walk as (cell, direction) steps
+// so the renderer can draw a visible ray per step (M2 beam-ray fix:
+// the M1 playtest could only infer the beam from pips, never see
+// it). computeBeam is derived from it so the sim and the picture
+// can never disagree.
+export function computeBeamPaths(board, optics, shutterOpen, lampLit) {
+  const steps = [];
+  if (!lampLit) return steps;
   const seen = new Set();
   const stack = [{ x: board.lamp.x, y: board.lamp.y, dir: board.lamp.facing }];
   while (stack.length) {
@@ -292,7 +560,7 @@ export function computeBeam(board, optics, shutterOpen, lampLit) {
       seen.add(key);
       const t = board.terrain[idx(board, cx, cy)];
       if (t === 'rock') break;
-      cells.add(idx(board, cx, cy));
+      steps.push({ x: cx, y: cy, dir });
       const o = opticAt(optics, cx, cy);
       if (o) {
         const turned = reflect(dir, o.orient);
@@ -309,7 +577,12 @@ export function computeBeam(board, optics, shutterOpen, lampLit) {
       }
     }
   }
-  return cells;
+  return steps;
+}
+
+export function computeBeam(board, optics, shutterOpen, lampLit) {
+  return new Set(computeBeamPaths(board, optics, shutterOpen, lampLit)
+    .map((s) => idx(board, s.x, s.y)));
 }
 
 // ---------------------------------------------------------------- runs
