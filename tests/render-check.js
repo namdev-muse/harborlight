@@ -1,9 +1,9 @@
-// Harborlight v0.1.0 — headless browser render check.
+// Harborlight v0.2.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (the demo harbor replays
 //     the solver route behind the panels), with the version readable,
-//     no engine text, one clear primary Play action, 3 levels
+//     no engine text, one clear primary Play action, 12 levels
 //   - Play starts level 1 with the HUD (turns gauge, oil gauge,
 //     lamp state, ship pips, LENS/TURN/SHUTTER/LAMP/WAIT tools,
 //     locked ? chips); a real keyboard cursor + Enter act, a real
@@ -25,6 +25,9 @@
 //     denied/wrecked/oilout/late/clear/fail/restart) fires its
 //     bundle (sound + particles + shake + flash + pop where the
 //     tier calls for it); music lifts as ships berth (voices 1->2->3)
+//   - HUD overflow + capped guidance at 1280x720 (eye-inspection
+//     finds): the three-ship readout wraps inside the viewport,
+//     and guidance never prints past its quota (Cormorant 2/2)
 //   - accessibility toggles (shake/flash/music/text/contrast) apply
 //     and persist; portrait layout fits with the HUD visible
 //   - zero console errors and zero page errors
@@ -216,26 +219,27 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('menu shows the game version (live version verifiable by eye)', /Harborlight v0\.1\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (live version verifiable by eye)', /Harborlight v0\.2\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|webgl/i.test(menuText.replace(/needs WebGL/i, '')));
-  check('menu lists 3 levels (M1)', await page.evaluate(() => window.__harbor.levels().length === 3));
-  check('hook reports version 0.1.0', await page.evaluate(() => window.__harbor.version === '0.1.0'));
-  check('hook certifies pars 6/6/8 + budgets 11/11/13', await page.evaluate(() => {
+  check('menu lists 12 levels (M2)', await page.evaluate(() => window.__harbor.levels().length === 12));
+  check('hook reports version 0.2.0', await page.evaluate(() => window.__harbor.version === '0.2.0'));
+  check('hook certifies 12 levels, pars 6,6,8 then 3..11 strictly increasing, budgets par+5', await page.evaluate(() => {
     const bs = window.__harbor.levels();
-    return bs.length === 3
-      && bs.map((b) => b.par).join(',') === '6,6,8'
-      && bs.map((b) => b.budget).join(',') === '11,11,13';
+    if (bs.length !== 12) return false;
+    if (bs[0].par !== 6 || bs[1].par !== 6 || bs[2].par !== 8) return false;
+    for (let i = 3; i < bs.length; i++) if (bs[i].par !== i) return false; // H4=3 … H12=11
+    return bs.every((b) => b.budget === b.par + 5);
   }));
-  const PARS = [6, 6, 8];
   let solsOk = true;
   let solsDetail = '';
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= 12; n++) {
     const s = await page.evaluate((id) => window.__harbor.solution(id), n);
-    if (!s || s.actions !== PARS[n - 1] || s.path.length !== s.actions) {
-      solsOk = false; solsDetail = `L${n}: ${JSON.stringify(s && s.actions)}`; break;
+    const want = (await page.evaluate(() => window.__harbor.levels())).find((b) => b.id === n).par;
+    if (!s || s.actions !== want || s.path.length !== s.actions) {
+      solsOk = false; solsDetail = `L${n}: ${JSON.stringify(s && s.actions)} want ${want}`; break;
     }
   }
-  check('hook solver routes match par on all 3 levels', solsOk, solsDetail);
+  check('hook solver routes match par on all 12 levels', solsOk, solsDetail);
   const demo1 = await page.evaluate(() => ({ info: window.__harbor.info(), demo: window.__harbor.state.demo, demoLevel: window.__harbor.state.demoLevel }));
   check('live demo runs behind the menu (demo on, level 1)', demo1.demo === true && demo1.demoLevel === 1, JSON.stringify(demo1));
   await page.waitForFunction((s) => {
@@ -255,10 +259,10 @@ try {
   await page.click('#btn-levels', { timeout: 120000 });
   await page.waitForFunction(() => !document.getElementById('levels').classList.contains('hidden'), null, { timeout: 5000 });
   await page.waitForTimeout(800);
-  check('level select shows 3 level cards', await page.evaluate(() => document.querySelectorAll('#level-grid .level-card').length === 3));
-  check('level 1 unlocked, 2-3 locked on a fresh save', await page.evaluate(() => {
+  check('level select shows 12 level cards', await page.evaluate(() => document.querySelectorAll('#level-grid .level-card').length === 12));
+  check('level 1 unlocked, 2-12 locked on a fresh save', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#level-grid .level-card')];
-    return cards.length === 3 && !cards[0].disabled && cards.slice(1).every((c) => c.disabled);
+    return cards.length === 12 && !cards[0].disabled && cards.slice(1).every((c) => c.disabled);
   }));
   await shot(page, 'levels-1280x720.png');
   await page.click('#btn-levels-back', { timeout: 120000 });
@@ -305,6 +309,12 @@ try {
     const c = window.__harbor.info().cursor;
     return c.x === 4 && c.y === 2;
   }), JSON.stringify(await page.evaluate(() => window.__harbor.info().cursor)));
+  // M2 cursor fix: the readout names the same cell the ring sits
+  // on (state.cursor) — it used to name a stale hover cell after
+  // keyboard moves.
+  check('cursor readout agrees with the ring cell after keyboard move (Cursor E3 · Mirror)', await page.evaluate(() =>
+    /^Cursor E3 · Mirror/.test(document.getElementById('hud-cursor').textContent)),
+    await page.evaluate(() => document.getElementById('hud-cursor').textContent));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__harbor.info().turn === 1, null, { timeout: 5000 });
   const afterKey = await page.evaluate(() => ({ info: window.__harbor.info(), feel: window.__harbor.feel() }));
@@ -362,6 +372,16 @@ try {
     document.getElementById('hud-toast').classList.contains('hidden'), null, { timeout: 25000 })
     .then(() => true).catch(() => false);
   check('denial toast is short-lived (clears promptly, no linger)', toastCleared);
+  // M2 denial fix: a successful act clears the denial toast at
+  // once instead of letting it sit for its full timer.
+  const toastAfterGoodAct = await page.evaluate(() => {
+    window.__harbor.startLevel(1); // fresh run, turn 0 (keeps the turn===1 checks below true)
+    window.__harbor.act('rotate', 2, 2); // denied — toast shows
+    const shown = !document.getElementById('hud-toast').classList.contains('hidden');
+    window.__harbor.act('rotate', 4, 2); // successful act, turn 1
+    return { shown, hidden: document.getElementById('hud-toast').classList.contains('hidden') };
+  });
+  check('successful act clears the denial toast at once (no linger)', toastAfterGoodAct.shown && toastAfterGoodAct.hidden, JSON.stringify(toastAfterGoodAct));
   check('cursor readout names the cell state (no oracle)', await page.evaluate(() =>
     /Cursor [A-K]\d+ · (Breakwater rock|Open sea|Lighthouse|Mirror|Lens|Empty lens mount|Shutter gate|Pier)/.test(document.getElementById('hud-cursor').textContent)),
     await page.evaluate(() => document.getElementById('hud-cursor').textContent));
@@ -436,6 +456,12 @@ try {
     const i = window.__harbor.info();
     return i.lampLit === true && document.getElementById('hud-lamp-state').textContent === 'LIT';
   }));
+  // M2 beam-ray fix: with the lamp lit and the mirrors aimed, the
+  // ray is a visible thing — raised amber bars on the lit cells.
+  check('beam ray is visible: amber bars on lit cells while burning', await page.evaluate(() => {
+    const f = window.__harbor.feel();
+    return f.beamBarsVisible > 0 && f.beamCellsLit > 0 && f.beamBarsVisible >= f.beamCellsLit;
+  }), JSON.stringify(await page.evaluate(() => ({ b: window.__harbor.feel().beamBarsVisible, c: window.__harbor.feel().beamCellsLit }))));
 
   // Place / take / shutter bundles on level 3 (the only level with
   // a shutter pair in play is L2; L3 has the spare lens).
@@ -606,7 +632,7 @@ try {
   await page3.waitForFunction(() => !document.getElementById('levels').classList.contains('hidden'), null, { timeout: 5000 });
   check('?unlock=1 unlocks all level cards', await page3.evaluate(() => {
     const cards = [...document.querySelectorAll('#level-grid .level-card')];
-    return cards.length === 3 && cards.every((c) => !c.disabled);
+    return cards.length === 12 && cards.every((c) => !c.disabled);
   }));
   await page3.evaluate(() => document.getElementById('btn-levels-back').click());
 
