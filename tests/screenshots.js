@@ -1,4 +1,4 @@
-// Harborlight v0.1.0 — size sweep screenshots.
+// Harborlight v0.2.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu +
 // gameplay at 1280x720, 2560x1080 and 1080x2340 (portrait), plus
 // levels 2 and 3 and a wreck-fail state at 1280x720 (active-play

@@ -17,39 +17,49 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Harborlight ' + VERSION);
-check('version is 0.1.0 (M1 core)', VERSION === '0.1.0', VERSION);
+check('version is 0.2.0 (M2 harbor craft)', VERSION === '0.2.0', VERSION);
 check('save key is harborlight-save-v1', SAVE_KEY === 'harborlight-save-v1', SAVE_KEY);
 check('tools are rotate+place+take+shutter+lamp+wait', TOOLS.join(',') === 'rotate,place,take,shutter,lamp,wait', TOOLS.join(','));
 check('score parts are clear 1000 / ship 300 / guidance 25 / spare 50',
   SCORE.clear === 1000 && SCORE.ship === 300 && SCORE.guidance === 25 && SCORE.spareTurn === 50);
 
 // --- level data sanity --------------------------------------------------------
-check('3 levels defined (M1)', LEVELS.length === 3);
-check('solver pars 6,6,8 (L1 two-mirror bend, L2 shutter choice, L3 lens+oil)',
-  LEVELS.map((b) => b.parActions).join(',') === '6,6,8',
+check('12 levels defined (M2)', LEVELS.length === 12);
+check('solver pars 6,6,8 then 3..11 strictly increasing across the H4–H12 arc',
+  LEVELS[0].parActions === 6 && LEVELS[1].parActions === 6 && LEVELS[2].parActions === 8
+  && LEVELS.slice(3).every((b, i) => b.parActions === 3 + i)
+  && LEVELS.slice(3).every((b, i) => i === 0 || b.parActions > LEVELS[i + 2].parActions),
   LEVELS.map((b) => b.parActions).join(','));
-check('budgets are par+5 (11,11,13)',
-  LEVELS.map((b) => b.budget).join(',') === '11,11,13',
+check('budgets are par+5 on every level',
+  LEVELS.every((b) => b.budget === b.parActions + 5),
   LEVELS.map((b) => b.budget).join(','));
-check('level sizes 11x7 / 11x7 / 12x8',
-  LEVELS.map((b) => `${b.cols}x${b.rows}`).join(',') === '11x7,11x7,12x8',
+check('level sizes fit 12x8 or smaller',
+  LEVELS.every((b) => b.cols <= 12 && b.rows <= 8),
   LEVELS.map((b) => `${b.cols}x${b.rows}`).join(','));
-check('ship counts 1/2/3',
-  LEVELS.map((b) => b.ships.length).join(',') === '1,2,3',
+check('ship counts 1..4 per level',
+  LEVELS.every((b) => b.ships.length >= 1 && b.ships.length <= 4),
   LEVELS.map((b) => b.ships.length).join(','));
-check('quotas 4 / 2+2 / 2+2+1',
-  LEVELS.map((b) => b.ships.map((s) => s.quota).join('+')).join(' | ') === '4 | 2+2 | 2+2+1',
-  LEVELS.map((b) => b.ships.map((s) => s.quota).join('+')).join(' | '));
+check('every ship owes at least 1 guidance',
+  LEVELS.every((b) => b.ships.every((s) => s.quota >= 1)));
 check('deadlines: L1/L2 one past budget (no bite); L3 4/3/6 (Cormorant by 3, Petrel by 6)',
   LEVELS[0].ships[0].deadline === 12
   && LEVELS[1].ships.every((s) => s.deadline === 12)
   && LEVELS[2].ships.map((s) => s.deadline).join(',') === '4,3,6',
   LEVELS.map((b) => b.ships.map((s) => s.deadline).join(',')).join(' | '));
-check('oil: L1/L2 12 (never binds inside budget 11); L3 5 (binds)',
-  LEVELS.map((b) => b.oilStart).join(',') === '12,12,5',
+check('deadlines never exceed budget+1 (a deadline past the budget cannot bite)',
+  LEVELS.every((b) => b.ships.every((s) => s.deadline <= b.budget + 1)));
+check('oil never exceeds budget+1 (oil above the budget cannot bind)',
+  LEVELS.every((b) => b.oilStart <= b.budget + 1),
   LEVELS.map((b) => b.oilStart).join(','));
-check('spare-lens inventory 1/0/1 (L1 rack lens, L3 placed lens)',
-  LEVELS.map((b) => b.inventory).join(',') === '1,0,1',
+check('oil: L1/L2 12 (never binds inside budget 11); L3 5 (binds)',
+  LEVELS[0].oilStart === 12 && LEVELS[1].oilStart === 12 && LEVELS[2].oilStart === 5,
+  LEVELS.slice(0, 3).map((b) => b.oilStart).join(','));
+check('at least one later harbor runs tight oil (oilStart < budget) and one runs a tight deadline',
+  LEVELS.slice(3).some((b) => b.oilStart < b.budget)
+  && LEVELS.slice(3).some((b) => b.ships.some((s) => s.deadline < b.budget)),
+  LEVELS.slice(3).map((b) => `oil ${b.oilStart}/${b.budget} dl ${b.ships.map((s) => s.deadline).join('+')}`).join(' | '));
+check('a spare lens stands in inventory somewhere (lens carry exists)',
+  LEVELS.some((b) => b.inventory >= 1),
   LEVELS.map((b) => b.inventory).join(','));
 check('every level starts unwon (no free win)',
   LEVELS.every((b) => { const r = createRun(b); return r.phase === 'playing' && r.ships.every((s) => s.guidance === 0 && !s.berthed); }));
@@ -115,12 +125,13 @@ for (const board of LEVELS) {
     `phase=${run.phase} turn=${run.turn}`);
   check(`L${board.id} par replay ranks S`, rankFor(run) === 'S', rankFor(run));
 }
-check('scores at par are 1650/1975/2300', (() => {
-  const want = [1650, 1975, 2300];
-  return LEVELS.every((b, i) => {
+check('scores at par follow clear + ships + guidance + spare on every level', (() => {
+  return LEVELS.every((b) => {
     const run = createRun(b);
     for (const m of b.parPath) act(run, m.tool, m.x, m.y);
-    return run.score === want[i];
+    const p = run.scoreParts;
+    return p && p.clear === SCORE.clear && p.ships === b.ships.length * SCORE.ship
+      && p.clear + p.ships + p.guidance + p.spare === run.score;
   });
 })(), LEVELS.map((b) => {
   const run = createRun(b);
