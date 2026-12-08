@@ -1,5 +1,15 @@
 # Harborlight — DEVLOG
 
+## v0.2.1 — M2 repair: the lens can be found (2026-12-08)
+
+The M2 live playtest came back NO-GO: two S-rank clears (L3, H7 — genuinely fun), but H4 and H12 could not be completed because the lens to borrow was undiscoverable, and the denial text lied about why a LENS act failed. All four findings fixed here, nothing else changed:
+
+- **Lens discoverability (the blocker):** the cursor readout for a lens now says `use LENS here to take it`, and the H4/H9/H10/H11/H12 hints name the borrowable lens's cell (C2 in H4, J3 in H9–H12) instead of talking about a "rack" that exists nowhere in the game. H7's hint now states the mirror starts throwing south; H10/H11's hints now mention the borrow step they omitted.
+- **Denial text tells the truth:** `place` on a cell with no mount now denies `nomount` ("No mount there — a lens only fits on an empty brass mount") instead of `occupied` ("That mount already holds a lens"), which used to appear on open sea and on mirrors. `occupied` now means only what it says — a mount that already holds a lens.
+- **Bottom-row ships read:** the camera steepens 48°→54°, and the southernmost rock row — the front wall the camera looks over — is a low quay (0.45) instead of a full-height block, so the bottom sea row's ships stand clear of the foreground band. The ground slab's overhang shrinks 1.2→0.5 and lightens a touch for the same reason.
+- **Level-start toast shrank:** it now shows only the level name for 2s; the hint already sits in the HUD, and a four-line toast used to cover the board's bottom rows for its whole 4.2s.
+- **Fix (d) not reproduced:** the playtest reported the denial toast lingering after successful acts, but a real-input probe (keyboard Enter, Space-wait, mouse click — `hidden_files/m2-fix-probe.mjs`, 9/10) shows it clearing ~120ms after a successful act on every input path, on the live v0.2.0 code. The remaining failure in that probe was the lens readout above, now fixed. Most likely the playtester re-denied while probing between successful acts (each probe re-shows the toast for its 2.2s); no toast code changed.
+
 ## v0.2.0 — M2 harbor craft (2026-12-08)
 
 Twelve harbors now: H4–H12 join the three M1 levels (Borrowed Light, Shutter Maze, Two Lanes One Lens, Oil and Order, Three Bells, The Long Carry, The Second Gate, The Split Lantern, The Longest Night). Solver pars 6,6,8,3,4,5,6,7,8,9,10,11, budgets par+5 throughout; every level's parPath is the IDA* solver's own route replayed to a win at exactly par.
