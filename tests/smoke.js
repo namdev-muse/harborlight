@@ -17,7 +17,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Harborlight ' + VERSION);
-check('version is 0.2.0 (M2 harbor craft)', VERSION === '0.2.0', VERSION);
+check('version is 0.2.1 (M2 repair: lens discoverability + denial text + front quay)', VERSION === '0.2.1', VERSION);
 check('save key is harborlight-save-v1', SAVE_KEY === 'harborlight-save-v1', SAVE_KEY);
 check('tools are rotate+place+take+shutter+lamp+wait', TOOLS.join(',') === 'rotate,place,take,shutter,lamp,wait', TOOLS.join(','));
 check('score parts are clear 1000 / ship 300 / guidance 25 / spare 50',
@@ -237,8 +237,8 @@ const L1 = LEVELS[0];
     && run.optics.some((o) => o.x === 8 && o.y === 2 && o.type === 'lens' && o.orient === '/'));
   check('placing on the occupied mount is denied (occupied)',
     act(run, 'place', 8, 2) === false && run.deniedReason === 'occupied', run.deniedReason);
-  check('placing on a sea cell is denied (occupied)',
-    act(run, 'place', 2, 2) === false && run.deniedReason === 'occupied', run.deniedReason);
+  check('placing on a sea cell is denied (nomount — no mount there)',
+    act(run, 'place', 2, 2) === false && run.deniedReason === 'nomount', run.deniedReason);
   check('taking the placed lens back works',
     act(run, 'take', 8, 2) === true && run.inventory === 1);
   check('taking a mirror is denied (nolens — mirrors are fixed to the rockwork)',
@@ -333,7 +333,8 @@ const L1 = LEVELS[0];
     ['rotate', NaN, 0, 'badcell'], ['rotate', 'x', 0, 'badcell'],
     ['spin', 4, 2, 'badtool'],
     ['rotate', 1, 1, 'nomirror'], ['take', 1, 1, 'nolens'],
-    ['place', 1, 1, 'occupied'], // sea cell, not a mount
+    ['place', 1, 1, 'nomount'], // sea cell, not a mount
+    ['place', 4, 2, 'nomount'], // mirror cell, not a mount
     ['shutter', 1, 1, 'noshutter'], ['lamp', 2, 2, 'nolamp'],
     ['lamp', 1, 2, null], // lighting the lamp is legal (consumes a turn — handled below)
   ];

@@ -1,4 +1,4 @@
-// Harborlight v0.2.0 — headless browser render check.
+// Harborlight v0.2.1 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (the demo harbor replays
@@ -219,10 +219,10 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('menu shows the game version (live version verifiable by eye)', /Harborlight v0\.2\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (live version verifiable by eye)', /Harborlight v0\.2\.1/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|webgl/i.test(menuText.replace(/needs WebGL/i, '')));
   check('menu lists 12 levels (M2)', await page.evaluate(() => window.__harbor.levels().length === 12));
-  check('hook reports version 0.2.0', await page.evaluate(() => window.__harbor.version === '0.2.0'));
+  check('hook reports version 0.2.1', await page.evaluate(() => window.__harbor.version === '0.2.1'));
   check('hook certifies 12 levels, pars 6,6,8 then 3..11 strictly increasing, budgets par+5', await page.evaluate(() => {
     const bs = window.__harbor.levels();
     if (bs.length !== 12) return false;
@@ -629,7 +629,12 @@ try {
   // DOM click, not a pointer click: same SwiftShader stability flakiness
   // as #btn-replay above (panel entrance animation never settles).
   await page3.evaluate(() => document.getElementById('btn-levels').click());
-  await page3.waitForFunction(() => !document.getElementById('levels').classList.contains('hidden'), null, { timeout: 5000 });
+  // 30s, not 5s: waitForFunction polls on rAF, and under swiftshader a
+  // frame can take >3s, so a 5s timeout can expire before a single poll
+  // (flaked 2026-12-08 in the v0.2.1 run after ?light=2 passed — the
+  // levels panel itself opens fine; same class of flake as the pause
+  // focus wait above, which already uses 10s).
+  await page3.waitForFunction(() => !document.getElementById('levels').classList.contains('hidden'), null, { timeout: 30000 });
   check('?unlock=1 unlocks all level cards', await page3.evaluate(() => {
     const cards = [...document.querySelectorAll('#level-grid .level-card')];
     return cards.length === 12 && cards.every((c) => !c.disabled);
