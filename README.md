@@ -2,7 +2,7 @@
 
 A 3D lighthouse beam-routing puzzle built with Three.js. One dusk harbor, one lighthouse, and ships coming home through the dark. Turn the brass mirrors, place the lenses, open the shutters, and aim the light so every ship finds her berth before her deadline — without running the lamp dry. Reading the harbor is the skill.
 
-**Status: v0.2.0 — M2 harbor craft** (12 levels, solver pars 6,6,8,3,4,5,6,7,8,9,10,11, budgets par+5; ranks S ≤ par+1 / A ≤ par+4. Oil economy + ship schedule are defined and unit-tested in the sim but locked in the UI as `?` slots — they unlock at M4. Local play: `npm run serve` (port 8961), then open the printed URL.
+**Status: v0.2.1 — M2 repair** (12 levels, solver pars 6,6,8,3,4,5,6,7,8,9,10,11, budgets par+5; ranks S ≤ par+1 / A ≤ par+4. Oil economy + ship schedule are defined and unit-tested in the sim but locked in the UI as `?` slots — they unlock at M4. Local play: `npm run serve` (port 8961), then open the printed URL.
 
 ![Harborlight menu — the demo harbor at work behind the panels](docs/screenshots/menu-1280x720.png)
 
@@ -41,7 +41,7 @@ Par is pinned to the longest ship lane (a ship berths the moment it arrives guid
 
 - **One verb: aim the light.** Discrete taps only, never holds — so tap-only playtest tooling can genuinely play it.
 - **No oracle:** no suggested mirror, no beam preview, no next-step hint. The HUD shows state only (turns, oil gauge, lamp state, ship pips with deadlines, cursor readout). Feedback shows where things *are* (the beam running, ships lit, oil falling, pier lanterns lit), never where to act.
-- **Every denied act names its reason** (no mirror / no lens / occupied / empty / no shutter / no lamp / dry / off the harbor) — never silence.
+- **Every denied act names its reason** (no mirror / no lens / occupied / no mount / empty / no shutter / no lamp / dry / off the harbor) — never silence.
 - Budgets sit at solver par + 5, so flailing spends the turns before luck can berth every ship (random-act bot: 0/200 per level; greedy guidance-chasing, spam and pass bots lose everywhere).
 - **Depth systems seeded (M1), live at M4:** oil economy + ship schedule are sim-complete and unit-tested (an oil-blind eager bot runs dry on Level 3; a deadline-blind solver's plan still wins under real rules, but a Cormorant-late line loses `late` at turn 3). Mirror-only / lamp-only solvers fail every level. The solver's lower bound is oil-aware: only ships that can be guided within the remaining oil count toward the bound.
 

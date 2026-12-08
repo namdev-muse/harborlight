@@ -1,4 +1,4 @@
-// Harborlight v0.2.0 — pure simulation core (no DOM, no Three.js).
+// Harborlight v0.2.1 — pure simulation core (no DOM, no Three.js).
 //
 // A 3D lighthouse beam-routing puzzle. The ONE verb: AIM THE LIGHT.
 // Each turn the player performs ONE action — ROTATE a mirror or lens
@@ -56,7 +56,7 @@
 // one-strategy bot (mirror-only / lamp-only / greedy / oil-blind)
 // must fail late levels — proven on synthetic boards in the tests.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 export const SAVE_KEY = 'harborlight-save-v1';
 
 export const TOOLS = ['rotate', 'place', 'take', 'shutter', 'lamp', 'wait'];
@@ -253,7 +253,7 @@ export const LEVELS = [
   parseLevel({
     id: 4,
     name: 'Borrowed Light',
-    hint: 'One lens stands on the wrong pier — borrow it. Take the lens from its rack, set it on the empty mount in the lamp column, and light the lamp only when the Dory is in the beam: the oil will last a single lit tick.',
+    hint: 'The brass lens on the north pier (C2) is spare — take it with LENS, set it on the empty mount in the lamp column (E4), and light the lamp only when the Dory is in the beam: the oil will last a single lit tick.',
     map: [
       '##########',
       '#.b..../.#',
@@ -330,7 +330,7 @@ export const LEVELS = [
   parseLevel({
     id: 7,
     name: 'Oil and Order',
-    hint: 'One mirror throws the beam north to the Albatross lane or south to the Petrel lane — never both. Guide the Albatross first, throw the mirror south, and mind the oil: four lit ticks is all the lamp holds, so the lamp must go dark for exactly one tick between the two ships.',
+    hint: 'The mirror starts throwing south to the Petrel lane — turn it north for the Albatross first, then throw it south. One mirror, never both lanes at once; the oil lasts four lit ticks, so the lamp must go dark for exactly one tick between the two ships.',
     map: [
       '############',
       '#..../.....#',
@@ -388,7 +388,7 @@ export const LEVELS = [
   parseLevel({
     id: 9,
     name: 'The Long Carry',
-    hint: 'The north light needs a lens it does not have — borrow the lens from the east rack, set it on the mount above the lamp, and open the shutter on the lamp row first. The Albatross must be fully guided by turn 5, the Meridian by turn 8, and the oil lasts four lit ticks: the lamp must go dark for one tick while the mirror is thrown south.',
+    hint: 'The north light needs a lens it does not have — borrow the brass lens on the east pier (J3), set it on the mount above the lamp, and open the shutter on the lamp row first. The Albatross must be fully guided by turn 5, the Meridian by turn 8, and the oil lasts four lit ticks: the lamp must go dark for one tick while the mirror is thrown south.',
     map: [
       '############',
       '..o...../...',
@@ -417,7 +417,7 @@ export const LEVELS = [
   parseLevel({
     id: 10,
     name: 'The Second Gate',
-    hint: 'Two shutters guard two channels: the lamp-row shutter and the mid-row shutter on the south channel. The Albatross must be fully guided by turn 5 and the Meridian by turn 9; the oil lasts five lit ticks, so the lamp must go dark for one tick while the south gate is opened and the mirror is thrown.',
+    hint: 'Two shutters guard two channels — and the north light needs a lens it does not have: borrow the brass lens on the east pier (J3) and set it on the mount above the lamp. The Albatross must be fully guided by turn 5 and the Meridian by turn 9; the oil lasts five lit ticks, so the lamp must go dark for one tick while the south gate is opened and the mirror is thrown.',
     map: [
       '############',
       '..o...../...',
@@ -447,7 +447,7 @@ export const LEVELS = [
   parseLevel({
     id: 11,
     name: 'The Split Lantern',
-    hint: 'The east lantern on the north row splits the beam south to the third ship — the Albatross must be fully guided by turn 5, the Petrel needs only one lit tick before it reaches its berth on turn 4, the Meridian by turn 10, and the oil lasts five lit ticks, so the lamp must go dark while the south gate is opened and the mirror is thrown.',
+    hint: 'Borrow the brass lens on the east pier (J3) and set it on the mount above the lamp; the east lens on the north row splits the beam south to the third ship. The Albatross must be fully guided by turn 5, the Petrel needs only one lit tick before it reaches its berth on turn 4, the Meridian by turn 10, and the oil lasts five lit ticks, so the lamp must go dark while the south gate is opened and the mirror is thrown.',
     map: [
       '############',
       '..o...b.....',
@@ -478,7 +478,7 @@ export const LEVELS = [
   parseLevel({
     id: 12,
     name: 'The Longest Night',
-    hint: 'Every lesson at once: borrow the lens, open both gates, split the beam south, and mind the oil. The Albatross sails the whole north row and must be fully guided by turn 5, the Petrel needs one lit tick before its berth on turn 4, the Meridian by turn 11 — and the oil lasts five lit ticks, so the lamp must go dark while the south gate is opened and the mirror is thrown.',
+    hint: 'Every lesson at once: borrow the brass lens on the east pier (J3), open both gates, split the beam south, and mind the oil. The Albatross sails the whole north row and must be fully guided by turn 5, the Petrel needs one lit tick before its berth on turn 4, the Meridian by turn 11 — and the oil lasts five lit ticks, so the lamp must go dark while the south gate is opened and the mirror is thrown.',
     map: [
       '############',
       '..o...b.....',
@@ -692,7 +692,13 @@ function tick(run) {
 // Denial reasons (named, free, never silent):
 //  'offboard' 'badcell' 'none' 'badtool'
 //  rotate: 'nomirror' (no mirror or lens there to turn)
-//  place: 'empty' (no spare lens) 'occupied' (not an empty mount)
+//  place: 'empty' (no spare lens) 'occupied' (the mount already
+//  holds a lens) 'nomount' (no mount there at all — a lens only
+//  fits on an empty mount). The old code returned 'occupied' for
+//  every non-mount cell, so the denial read "That mount already
+//  holds a lens" on open sea and on mirrors (M2 live playtest
+//  NO-GO finding, 2026-12-08): the reason must name the actual
+//  problem.
 //  take: 'nolens' (no placed lens there to take)
 //  shutter: 'noshutter' (no shutter gate there)
 //  lamp: 'nolamp' (that cell is not the lamp) 'dry' (no oil to light)
@@ -704,7 +710,7 @@ export function rotateDenial(board, run, x, y) {
 
 export function placeDenial(board, run, x, y) {
   if (!inBounds(board, x, y)) return 'offboard';
-  if (!board.mounts.some((m) => m.x === x && m.y === y)) return 'occupied';
+  if (!board.mounts.some((m) => m.x === x && m.y === y)) return 'nomount';
   if (opticAt(run.optics, x, y)) return 'occupied';
   if (run.inventory <= 0) return 'empty';
   return null;

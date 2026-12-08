@@ -1,4 +1,4 @@
-// Harborlight v0.2.0 — Three.js presentation layer.
+// Harborlight v0.2.1 — Three.js presentation layer.
 // Pure sim lives in physics.js (no DOM, no Three.js). This file owns
 // rendering, input, audio, game feel and the screen stack.
 //
@@ -92,6 +92,7 @@ const DENIED_TEXT = {
   nomirror: 'No mirror or lens there to turn.',
   nolens: 'No placed lens there to take — mirrors are fixed to the rockwork.',
   occupied: 'That mount already holds a lens.',
+  nomount: 'No mount there — a lens only fits on an empty brass mount.',
   empty: 'No spare lens to place — the rack is empty.',
   noshutter: 'No shutter gate there.',
   nolamp: 'That is not the lamp — light her at the lighthouse.',
@@ -100,6 +101,7 @@ const DENIED_TEXT = {
 const DENIED_TOOL_TEXT = {
   lens: {
     occupied: 'That mount already holds a lens.',
+    nomount: 'No mount there — a lens only fits on an empty brass mount.',
     empty: 'No spare lens to place — the rack is empty.',
   },
 };
@@ -176,6 +178,7 @@ const SFX = {
   'denied-nomirror'() { noiseBurst(0.14, 0.12, 400); tone(98, 0.14, 'square', 0.1, 75); },
   'denied-nolens'() { tone(180, 0.16, 'square', 0.14, 120); noiseBurst(0.12, 0.1, 500); },
   'denied-occupied'() { noiseBurst(0.14, 0.12, 300); tone(110, 0.14, 'square', 0.1, 85); },
+  'denied-nomount'() { noiseBurst(0.14, 0.12, 500); tone(130, 0.14, 'square', 0.1, 95); },
   'denied-empty'() { tone(147, 0.16, 'square', 0.12, 110); },
   'denied-noshutter'() { noiseBurst(0.2, 0.08, 1400); },
   'denied-nolamp'() { tone(220, 0.14, 'triangle', 0.1, 185); noiseBurst(0.1, 0.08, 500, 0.05); },
@@ -609,8 +612,8 @@ function buildLevelView(board) {
     });
   }
   const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(board.cols * CELL + 1.2, 0.5, board.rows * CELL + 1.2),
-    new THREE.MeshStandardMaterial({ color: 0x232838, roughness: 1 }),
+    new THREE.BoxGeometry(board.cols * CELL + 0.5, 0.5, board.rows * CELL + 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x2c3350, roughness: 1 }),
   );
   slab.position.y = -0.35;
   slab.receiveShadow = true;
@@ -633,13 +636,21 @@ function buildLevelView(board) {
       boardGroup.add(view.group);
       cellViews[i] = view;
       if (t === 'rock') {
-        const block = new THREE.Mesh(new THREE.BoxGeometry(CELL, 1.2, CELL), slateMat);
-        block.position.y = 0.6;
+        // The camera sits south of the harbor, so the southernmost
+        // rock row is the front wall: a full-height block there hides
+        // the bottom sea row's ships behind it (M2 live playtest
+        // NO-GO — the Petrel was invisible in her final approach).
+        // The front row is a low quay instead: the harbor edge still
+        // reads, and bottom-row ships stay visible above it.
+        const frontRow = y === board.rows - 1;
+        const rockH = frontRow ? 0.45 : 1.2;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(CELL, rockH, CELL), slateMat);
+        block.position.y = rockH / 2;
         block.castShadow = true; block.receiveShadow = true;
         view.group.add(block);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.06, 0.14, CELL + 0.06),
           new THREE.MeshStandardMaterial({ color: 0x2a3048, roughness: 1 }));
-        cap.position.y = 1.26;
+        cap.position.y = rockH + 0.06;
         cap.castShadow = true;
         view.group.add(cap);
       } else if (t === 'sea' || t === 'mount' || t === 'mirror' || t === 'lens' || t === 'shutter') {
@@ -906,13 +917,17 @@ function buildLevelView(board) {
 function frameCamera(board) {
   if (!camera) return;
   const boardW = board.cols * CELL;
-  const projH = board.rows * CELL * 0.75 + 1.5; // foreshortened depth + walls
+  // Steeper than the M2 48°: at 48° the bottom sea row foreshortens
+  // into the foreground band and its ships read poorly (M2 live
+  // playtest NO-GO). 54° lifts the rows apart; the 0.62 factor is
+  // cos(54°) with a little slack, so the fit stays tight.
+  const projH = board.rows * CELL * 0.62 + 1.5; // foreshortened depth + walls
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(25)); // 50° vertical FOV
   const aspect = window.innerWidth / window.innerHeight;
   const dW = (boardW / 0.80) / (2 * tanHalf * aspect);
   const dH = (projH / 0.70) / (2 * tanHalf);
   const dist = Math.max(dW, dH);
-  const elev = THREE.MathUtils.degToRad(48);
+  const elev = THREE.MathUtils.degToRad(54);
   camBase.set(0, dist * Math.sin(elev), dist * Math.cos(elev));
   camTarget.set(0, 0, 0);
   camera.position.copy(camBase);
@@ -1197,8 +1212,12 @@ function cellStateText(run, x, y) {
   }[t] || t;
   const o = run.optics.find((oo) => oo.x === x && oo.y === y);
   if (o) {
+    // A lens is takeable wherever it stands — the readout must say
+    // so, or the borrow mechanic is undiscoverable (M2 live playtest
+    // NO-GO: the H4/H12 lens was never found because no readout or
+    // visual marked any lens as takeable).
     return o.type === 'lens'
-      ? `Lens — splits the beam, turning ${o.orient === '/' ? 'north' : 'south'}`
+      ? `Lens — splits the beam, turning ${o.orient === '/' ? 'north' : 'south'} · use LENS here to take it`
       : `Mirror — turning ${o.orient === '/' ? 'north' : 'south'} of the beam`;
   }
   if (t === 'mount') return 'Empty lens mount — a spare lens fits here';
@@ -1364,7 +1383,11 @@ function startLevelById(id) {
   updateHud();
   ensureAudio();
   startMusic();
-  showToast(`${run.board.name} — ${run.board.hint}`, 4200);
+  // Name only: the hint already sits in the HUD at the top, and a
+  // full-hint toast is tall enough to cover the board's bottom rows
+  // for its whole 4.2s (M2 live playtest NO-GO — bottom-row ships
+  // unreadable at level start).
+  showToast(`${run.board.name}`, 2000);
   return true;
 }
 function restartLevel() {
